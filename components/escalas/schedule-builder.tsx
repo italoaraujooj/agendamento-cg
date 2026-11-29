@@ -70,6 +70,8 @@ import { blockoutFor, blockoutReason, type Blockout } from "@/lib/escalas/blocko
 import { ProposalsDialog, type AssignmentProposal } from "@/components/escalas/proposals-dialog"
 import { ScheduleMatrix } from "@/components/escalas/schedule-matrix"
 import { HistoryDialog } from "@/components/escalas/history-dialog"
+import { ScheduleMetrics } from "@/components/escalas/schedule-metrics"
+import { buildScheduleMetrics } from "@/lib/escalas/metrics"
 import { plural } from "@/lib/plural"
 
 interface ScheduleBuilderProps {
@@ -572,6 +574,20 @@ export function ScheduleBuilder({
     }
   }
 
+  // Métricas da montagem: preenchimento por função e onde encaixar quem é multifunção
+  const metrics = useMemo(
+    () =>
+      buildScheduleMetrics({
+        events,
+        areas,
+        servants,
+        assignments,
+        unavailable: unavailableSet,
+        conflicts: conflictKeys,
+      }),
+    [events, areas, servants, assignments, unavailableSet, conflictKeys]
+  )
+
   // Pré-computar mapa de atribuições por evento+área para a prévia (múltiplos por área)
   const assignmentsByEventArea = useMemo(() => {
     const map = new Map<string, ScheduleAssignment[]>()
@@ -667,6 +683,19 @@ export function ScheduleBuilder({
           Ver Prévia da Escala
         </Button>
       </div>
+
+      <ScheduleMetrics
+        metrics={metrics}
+        onSelectEvent={(eventId) => {
+          setFilteredServantId(null)
+          setSelectedEventId(eventId)
+          setView("event")
+        }}
+        onFilterServant={(servantId) => {
+          applyServantFilter(servantId, "available")
+          setView("event")
+        }}
+      />
 
       {/* Grade do mês: clicar em uma célula abre o evento na visão "Por evento" */}
       {view === "month" && (
