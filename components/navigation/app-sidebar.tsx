@@ -111,7 +111,7 @@ export function AppSidebar() {
 
       <div className={cn("mt-auto flex flex-col gap-2 border-t pt-3", collapsed && "self-stretch")}>
         <div className={cn("flex items-center gap-2 px-1", collapsed ? "flex-col" : "justify-between")}>
-          <AuthButton />
+          <AuthButton compact={collapsed} />
           <ModeToggle />
         </div>
       </div>

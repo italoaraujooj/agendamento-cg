@@ -15,7 +15,12 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { CalendarCheck, LogIn, LogOut, User } from 'lucide-react'
 
-export function AuthButton() {
+interface AuthButtonProps {
+  /** Só o ícone no botão "Entrar" (lateral recolhida) */
+  compact?: boolean
+}
+
+export function AuthButton({ compact = false }: AuthButtonProps = {}) {
   const { user, loading, signInWithGoogle, signOut } = useAuth()
   const [mounted, setMounted] = useState(false)
 
@@ -30,6 +35,15 @@ export function AuthButton() {
   }
 
   if (!user) {
+    if (compact) {
+      return (
+        <Button asChild variant="default" size="icon" title="Entrar">
+          <Link href="/login" aria-label="Entrar">
+            <LogIn className="w-4 h-4" />
+          </Link>
+        </Button>
+      )
+    }
     return (
       <Button asChild variant="default">
         <Link href="/login">
