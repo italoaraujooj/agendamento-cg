@@ -169,10 +169,16 @@
 :root {
   --bottom-nav-h: 0px;
 }
-/* Lateral flutuante das telas largas: o conteúdo começa depois dela (15rem + 2 × 1rem) */
+/* Lateral flutuante das telas largas: o conteúdo começa depois dela (15rem + 2 × 1rem;
+   recolhida, 4.5rem + 2 × 1rem). O "html" a mais vence o padding-left: 0 que o
+   Radix põe no body ao abrir select/dropdown/dialog (data-scroll-locked). */
 @media (min-width: 1024px) {
-  body:has([data-sidebar]) {
+  html body:has([data-sidebar]) {
     padding-left: 17rem;
+    transition: padding-left 200ms ease;
+  }
+  html body:has([data-sidebar][data-collapsed]) {
+    padding-left: 6.5rem;
   }
 }
 @media (max-width: 767.98px) {
