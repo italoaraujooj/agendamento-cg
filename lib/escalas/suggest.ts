@@ -68,6 +68,32 @@ export interface UnfilledSlot {
   missing: number
 }
 
+/**
+ * Pode ser escalado neste evento? Não está nele (nem recusou), não marcou
+ * indisponível, não tem outro compromisso no horário e não atingiu o limite
+ * do mês. Compartilhado pela sugestão e pelas métricas da montagem.
+ */
+export function isEligible(
+  servant: Pick<SuggestServant, "id" | "max_per_month">,
+  eventId: string,
+  ctx: {
+    /** `${servant_id}-${event_id}` já no evento (inclui recusas) */
+    inEvent: Set<string>
+    unavailable: Set<string>
+    conflicts: Set<string>
+    /** Escalas no mês por servo (sem recusas) */
+    load: Map<string, number>
+  }
+): boolean {
+  const key = `${servant.id}-${eventId}`
+  return (
+    !ctx.inEvent.has(key) &&
+    !ctx.unavailable.has(key) &&
+    !ctx.conflicts.has(key) &&
+    (servant.max_per_month == null || (ctx.load.get(servant.id) ?? 0) < servant.max_per_month)
+  )
+}
+
 export function suggestAssignments(input: {
   events: SuggestEvent[]
   areas: SuggestArea[]
@@ -106,10 +132,7 @@ export function suggestAssignments(input: {
   }
 
   const eligible = (s: SuggestServant, ev: SuggestEvent) =>
-    !inEvent.has(`${s.id}-${ev.id}`) &&
-    !unavailable.has(`${s.id}-${ev.id}`) &&
-    !conflicts.has(`${s.id}-${ev.id}`) &&
-    (s.max_per_month == null || (load.get(s.id) ?? 0) < s.max_per_month)
+    isEligible(s, ev.id, { inEvent, unavailable, conflicts, load })
 
   // Dupla "servir junto": vale nos dois sentidos (A escolheu B ou B escolheu A)
   const partnersOf = new Map<string, Set<string>>()
