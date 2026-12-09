@@ -23,6 +23,16 @@ interface RegistrationRow {
   confra_payments: { match: "auto" | "manual"; payer_name: string | null; tx_date: string | null; amount: number }[]
 }
 
+interface DonationRow {
+  id: string
+  payer_name: string
+  amount: number
+  status: "pending" | "paid" | "cancelled"
+  paid_at: string | null
+  created_at: string
+  confra_payments: RegistrationRow["confra_payments"]
+}
+
 // GET - Lista de inscrições e estatísticas (gestão)
 export async function GET() {
   const auth = await requireConfraManager()
@@ -39,9 +49,13 @@ export async function GET() {
         .order("created_at", { ascending: false })
         .order("id")
     ),
-    // Doações avulsas: só valores e status, sem nome (são anônimas)
-    fetchAll<{ id: string; amount: number; status: string }>(() =>
-      supabase.from("confra_donations").select("id, amount, status").order("id")
+    // Doações avulsas: o nome só aparece aqui, para conferir o PIX (no site são anônimas)
+    fetchAll<DonationRow>(() =>
+      supabase
+        .from("confra_donations")
+        .select("id, payer_name, amount, status, paid_at, created_at, confra_payments(match, payer_name, tx_date, amount)")
+        .order("created_at", { ascending: false })
+        .order("id")
     ),
   ])
   if (regs.error || dons.error) {
@@ -94,5 +108,10 @@ export async function GET() {
     stats,
     sponsorship,
     registrations: registrations.map(({ confra_payments: _p, ...r }) => r),
+    donations: donationRows.map(({ confra_payments: pays, ...d }) => ({
+      ...d,
+      amount: Number(d.amount),
+      payment: pays[0] ? { ...pays[0], amount: Number(pays[0].amount) } : null,
+    })),
   })
 }
