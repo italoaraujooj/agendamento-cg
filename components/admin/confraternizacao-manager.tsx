@@ -60,6 +60,32 @@ interface Registration {
   payment: { match: "auto" | "manual"; payer_name: string | null; tx_date: string | null; amount: number } | null
 }
 
+interface Donation {
+  id: string
+  payer_name: string
+  amount: number
+  status: "pending" | "paid" | "cancelled"
+  paid_at: string | null
+  created_at: string
+  payment: Registration["payment"]
+}
+
+/** Linha da tabela: inscrição ou doação avulsa, com o status no mesmo vocabulário. */
+type Row =
+  | { kind: "registration"; id: string; created_at: string; status: Status; reg: Registration }
+  | { kind: "donation"; id: string; created_at: string; status: Status; don: Donation }
+
+type Action = "mark_paid" | "cancel" | "reopen"
+
+const DONATION_STATUS: Record<Donation["status"], Status> = {
+  pending: "pending_payment",
+  paid: "paid",
+  cancelled: "cancelled",
+}
+
+const rowName = (row: Row) => (row.kind === "registration" ? row.reg.contact_name : row.don.payer_name)
+const rowAmount = (row: Row) => (row.kind === "registration" ? row.reg.total_expected : row.don.amount)
+
 interface AdminData {
   event: { title: string; date: string | null }
   price: number
@@ -80,6 +106,7 @@ interface AdminData {
   }
   sponsorship: { requested: number; covered: number; donated: number } | null
   registrations: Registration[]
+  donations: Donation[]
 }
 
 interface Suggestion {
@@ -106,10 +133,11 @@ export function ConfraternizacaoManager() {
   const [checking, setChecking] = useState(false)
   const [suggestions, setSuggestions] = useState<Suggestion[] | null>(null)
   const [filter, setFilter] = useState<Status | "all">("all")
+  const [kind, setKind] = useState<Row["kind"] | "all">("all")
   const [search, setSearch] = useState("")
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [busyId, setBusyId] = useState<string | null>(null)
-  const [confirm, setConfirm] = useState<{ reg: Registration; action: "mark_paid" | "cancel" | "reopen" } | null>(null)
+  const [confirm, setConfirm] = useState<{ row: Row; action: Action } | null>(null)
 
   const load = useCallback(async () => {
     try {
@@ -136,17 +164,38 @@ export function ConfraternizacaoManager() {
       .replace(/[̀-ͯ]/g, "")
       .toLowerCase()
       .trim()
-    return (data?.registrations ?? []).filter((r) => {
-      if (filter !== "all" && r.status !== filter) return false
+    const rows: Row[] = [
+      ...(data?.registrations ?? []).map((reg) => ({
+        kind: "registration" as const,
+        id: reg.id,
+        created_at: reg.created_at,
+        status: reg.status,
+        reg,
+      })),
+      ...(data?.donations ?? []).map((don) => ({
+        kind: "donation" as const,
+        id: don.id,
+        created_at: don.created_at,
+        status: DONATION_STATUS[don.status],
+        don,
+      })),
+    ].sort((a, b) => b.created_at.localeCompare(a.created_at))
+    return rows.filter((row) => {
+      if (filter !== "all" && row.status !== filter) return false
+      if (kind !== "all" && row.kind !== kind) return false
       if (!q) return true
-      const hay = [r.contact_name, r.payer_name ?? "", r.contact_phone, ...r.confra_participants.map((p) => p.name)]
+      const words =
+        row.kind === "registration"
+          ? [row.reg.contact_name, row.reg.payer_name ?? "", row.reg.contact_phone, ...row.reg.confra_participants.map((p) => p.name)]
+          : [row.don.payer_name, "doacao"]
+      const hay = words
         .join(" ")
         .normalize("NFD")
         .replace(/[̀-ͯ]/g, "")
         .toLowerCase()
       return hay.includes(q)
     })
-  }, [data, filter, search])
+  }, [data, filter, kind, search])
 
   const checkPayments = async () => {
     setChecking(true)
@@ -168,21 +217,23 @@ export function ConfraternizacaoManager() {
     }
   }
 
-  const act = async (id: string, body: Record<string, unknown>) => {
+  const act = async (row: Pick<Row, "kind" | "id">, body: Record<string, unknown>) => {
+    const { id } = row
+    const base = row.kind === "registration" ? "inscricoes" : "doacoes"
     setBusyId(id)
     try {
-      const res = await fetch(`/api/confraternizacao/admin/inscricoes/${id}`, {
+      const res = await fetch(`/api/confraternizacao/admin/${base}/${id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(body),
       })
       const json = await res.json()
       if (!res.ok) throw new Error(json.error || "Erro ao atualizar")
-      toast.success("Inscrição atualizada")
+      toast.success(row.kind === "registration" ? "Inscrição atualizada" : "Doação atualizada")
       await load()
       return true
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Erro ao atualizar inscrição")
+      toast.error(err instanceof Error ? err.message : "Erro ao atualizar")
       return false
     } finally {
       setBusyId(null)
@@ -190,7 +241,7 @@ export function ConfraternizacaoManager() {
   }
 
   const confirmWithPix = async (s: Suggestion, regId: string) => {
-    const ok = await act(regId, { action: "mark_paid", pix: s.pix })
+    const ok = await act({ kind: "registration", id: regId }, { action: "mark_paid", pix: s.pix })
     if (ok) setSuggestions((cur) => cur?.filter((x) => x.pix.id !== s.pix.id) ?? null)
   }
 
@@ -405,7 +456,7 @@ export function ConfraternizacaoManager() {
 
       <Card>
         <CardHeader className="gap-3">
-          <CardTitle className="text-lg">Inscrições</CardTitle>
+          <CardTitle className="text-lg">Inscrições e doações</CardTitle>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -416,6 +467,16 @@ export function ConfraternizacaoManager() {
                 className="pl-9"
               />
             </div>
+            <Select value={kind} onValueChange={(v) => setKind(v as Row["kind"] | "all")}>
+              <SelectTrigger className="sm:w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Inscrições e doações</SelectItem>
+                <SelectItem value="registration">Só inscrições</SelectItem>
+                <SelectItem value="donation">Só doações avulsas</SelectItem>
+              </SelectContent>
+            </Select>
             <Select value={filter} onValueChange={(v) => setFilter(v as Status | "all")}>
               <SelectTrigger className="sm:w-48">
                 <SelectValue />
@@ -433,14 +494,14 @@ export function ConfraternizacaoManager() {
         </CardHeader>
         <CardContent className="p-0">
           {visible.length === 0 ? (
-            <p className="px-6 pb-6 text-sm text-muted-foreground">Nenhuma inscrição.</p>
+            <p className="px-6 pb-6 text-sm text-muted-foreground">Nada encontrado.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="border-y bg-muted/40 text-left text-xs uppercase text-muted-foreground">
                   <tr>
                     <th className="px-4 py-2 w-8" />
-                    <th className="px-4 py-2">Responsável</th>
+                    <th className="px-4 py-2">Nome</th>
                     <th className="px-4 py-2">Pessoas</th>
                     <th className="px-4 py-2">Valor</th>
                     <th className="px-4 py-2">Status</th>
@@ -448,7 +509,79 @@ export function ConfraternizacaoManager() {
                   </tr>
                 </thead>
                 <tbody>
-                  {visible.map((r) => {
+                  {visible.map((row) => {
+                    const actions = (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {busyId === row.id ? (
+                          <Loader2 className="ml-auto h-4 w-4 animate-spin" />
+                        ) : (
+                          <div className="flex justify-end gap-1">
+                            {row.status === "pending_payment" && (
+                              <Button size="sm" variant="outline" onClick={() => setConfirm({ row, action: "mark_paid" })}>
+                                <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Pago
+                              </Button>
+                            )}
+                            {row.status === "cancelled" || row.status === "paid" ? (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label="Reabrir"
+                                onClick={() => setConfirm({ row, action: "reopen" })}
+                              >
+                                <RotateCcw className="h-3.5 w-3.5" />
+                              </Button>
+                            ) : null}
+                            {row.status !== "cancelled" && (
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                aria-label="Cancelar"
+                                onClick={() => setConfirm({ row, action: "cancel" })}
+                              >
+                                <XCircle className="h-3.5 w-3.5 text-destructive" />
+                              </Button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    )
+                    const statusCell = (payment: Registration["payment"]) => (
+                      <td className="px-4 py-3">
+                        <Badge className={STATUS[row.status].className} variant="secondary">
+                          {STATUS[row.status].label}
+                        </Badge>
+                        {payment && (
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {payment.match === "auto" ? "automático" : "manual"}
+                            {payment.tx_date && ` · ${ymdBR(payment.tx_date)}`}
+                          </p>
+                        )}
+                      </td>
+                    )
+
+                    if (row.kind === "donation") {
+                      const d = row.don
+                      const covers = Math.floor(d.amount / data.price + 1e-9)
+                      return (
+                        <tr key={`d-${d.id}`} className="border-b">
+                          <td className="px-4 py-3">
+                            <Heart className="h-4 w-4 text-rose-500" aria-label="Doação avulsa" />
+                          </td>
+                          <td className="px-4 py-3">
+                            <p className="font-medium">{d.payer_name}</p>
+                            <p className="text-xs text-muted-foreground">Doação avulsa · {dateBR(d.created_at)}</p>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
+                            {covers > 0 ? `cobre ${covers} ${covers === 1 ? "inscrição" : "inscrições"}` : "—"}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-rose-600">{brl(d.amount)}</td>
+                          {statusCell(d.payment)}
+                          {actions}
+                        </tr>
+                      )
+                    }
+
+                    const r = row.reg
                     const open = expanded.has(r.id)
                     return (
                       <Fragment key={r.id}>
@@ -492,50 +625,8 @@ export function ConfraternizacaoManager() {
                               </>
                             )}
                           </td>
-                          <td className="px-4 py-3">
-                            <Badge className={STATUS[r.status].className} variant="secondary">
-                              {STATUS[r.status].label}
-                            </Badge>
-                            {r.payment && (
-                              <p className="mt-1 text-xs text-muted-foreground">
-                                {r.payment.match === "auto" ? "automático" : "manual"}
-                                {r.payment.tx_date && ` · ${ymdBR(r.payment.tx_date)}`}
-                              </p>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            {busyId === r.id ? (
-                              <Loader2 className="ml-auto h-4 w-4 animate-spin" />
-                            ) : (
-                              <div className="flex justify-end gap-1">
-                                {r.status === "pending_payment" && (
-                                  <Button size="sm" variant="outline" onClick={() => setConfirm({ reg: r, action: "mark_paid" })}>
-                                    <CheckCircle2 className="mr-1 h-3.5 w-3.5" /> Pago
-                                  </Button>
-                                )}
-                                {r.status === "cancelled" || r.status === "paid" ? (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label="Reabrir inscrição"
-                                    onClick={() => setConfirm({ reg: r, action: "reopen" })}
-                                  >
-                                    <RotateCcw className="h-3.5 w-3.5" />
-                                  </Button>
-                                ) : null}
-                                {r.status !== "cancelled" && (
-                                  <Button
-                                    size="sm"
-                                    variant="ghost"
-                                    aria-label="Cancelar inscrição"
-                                    onClick={() => setConfirm({ reg: r, action: "cancel" })}
-                                  >
-                                    <XCircle className="h-3.5 w-3.5 text-destructive" />
-                                  </Button>
-                                )}
-                              </div>
-                            )}
-                          </td>
+                          {statusCell(r.payment)}
+                          {actions}
                         </tr>
                         {open && (
                           <tr className="border-b bg-muted/20">
@@ -579,24 +670,25 @@ export function ConfraternizacaoManager() {
             <AlertDialogTitle>
               {confirm?.action === "mark_paid"
                 ? "Marcar como pago?"
-                : confirm?.action === "cancel"
-                  ? "Cancelar inscrição?"
-                  : "Reabrir inscrição?"}
+                : `${confirm?.action === "cancel" ? "Cancelar" : "Reabrir"} ${confirm?.row.kind === "donation" ? "doação" : "inscrição"}?`}
             </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm?.action === "mark_paid" &&
-                `Confirma que o PIX de ${brl(confirm.reg.total_expected)} da inscrição de ${confirm.reg.contact_name} foi recebido?`}
-              {confirm?.action === "cancel" &&
-                `A inscrição de ${confirm.reg.contact_name} sai das contagens. Se já estava paga, o PIX fica livre para outra inscrição.`}
-              {confirm?.action === "reopen" &&
-                `A inscrição de ${confirm.reg.contact_name} volta ao status inicial e o pagamento registrado é desfeito.`}
+              {confirm &&
+                (() => {
+                  const what = `${confirm.row.kind === "donation" ? "A doação" : "A inscrição"} de ${rowName(confirm.row)}`
+                  if (confirm.action === "mark_paid")
+                    return `Confirma que o PIX de ${brl(rowAmount(confirm.row))} ${confirm.row.kind === "donation" ? "da doação" : "da inscrição"} de ${rowName(confirm.row)} foi recebido?`
+                  if (confirm.action === "cancel")
+                    return `${what} sai das contagens. Se já estava paga, o PIX fica livre para outra confirmação.`
+                  return `${what} volta a aguardar pagamento e o pagamento registrado é desfeito.`
+                })()}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Voltar</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => {
-                if (confirm) act(confirm.reg.id, { action: confirm.action })
+                if (confirm) act(confirm.row, { action: confirm.action })
                 setConfirm(null)
               }}
             >
