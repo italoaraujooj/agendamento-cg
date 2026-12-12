@@ -10,6 +10,7 @@ import {
   Download,
   ExternalLink,
   FileText,
+  Gift,
   HandHeart,
   Heart,
   Loader2,
@@ -39,6 +40,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { maskPhone } from "@/lib/masks"
+import { ConfraternizacaoSorteio } from "@/components/admin/confraternizacao-sorteio"
 import { ConfraternizacaoEvento, type EventSettings } from "./confraternizacao-evento"
 
 type Status = "pending_payment" | "paid" | "sponsored" | "cancelled"
@@ -138,6 +140,7 @@ export function ConfraternizacaoManager() {
   const [search, setSearch] = useState("")
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
   const [busyId, setBusyId] = useState<string | null>(null)
+  const [raffleOpen, setRaffleOpen] = useState(false)
   const [confirm, setConfirm] = useState<{ row: Row; action: Action } | null>(null)
 
   const load = useCallback(async () => {
@@ -353,6 +356,9 @@ export function ConfraternizacaoManager() {
           <Button onClick={checkPayments} disabled={checking || !data.pluggy_configured}>
             {checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
             Conferir pagamentos agora
+          </Button>
+          <Button variant="outline" onClick={() => setRaffleOpen(true)}>
+            <Gift className="mr-2 h-4 w-4" /> Sorteio
           </Button>
           <Button variant="outline" onClick={exportPdf}>
             <FileText className="mr-2 h-4 w-4" /> PDF
@@ -666,6 +672,8 @@ export function ConfraternizacaoManager() {
           )}
         </CardContent>
       </Card>
+
+      <ConfraternizacaoSorteio open={raffleOpen} onOpenChange={setRaffleOpen} registrations={data.registrations} />
 
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
