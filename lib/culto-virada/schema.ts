@@ -14,13 +14,14 @@ export const registrationSchema = z
     adults: count,
     teens: count,
     children: count,
-    item_ids: z
-      .array(z.string().uuid())
-      .min(1, "Escolha pelo menos um item para levar")
-      .max(MAX_CHOICES, `Escolha no máximo ${MAX_CHOICES} itens`),
+    item_ids: z.array(z.string().uuid()).max(MAX_CHOICES, `Escolha no máximo ${MAX_CHOICES} itens`),
+    // "Desta vez não consigo levar nada": confirma presença sem itens
+    brings_nothing: z.boolean().default(false),
     // Honeypot: campo escondido que só robô preenche
     website: z.string().optional(),
   })
   .refine((b) => b.adults + b.teens + b.children >= 1, "Informe quantas pessoas vão participar")
+  .refine((b) => b.brings_nothing || b.item_ids.length >= 1, "Escolha pelo menos um item para levar")
+  .transform((b) => (b.brings_nothing ? { ...b, item_ids: [] } : b))
 
 export type RegistrationBody = z.infer<typeof registrationSchema>

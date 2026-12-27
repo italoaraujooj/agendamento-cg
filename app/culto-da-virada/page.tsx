@@ -3,12 +3,13 @@
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { AlertCircle, ArrowLeft, ArrowRight, Loader2, Search, Sparkles, UtensilsCrossed, Users } from "lucide-react"
+import { AlertCircle, ArrowLeft, ArrowRight, HandHeart, Loader2, Search, Sparkles, UtensilsCrossed, Users } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Checkbox } from "@/components/ui/checkbox"
 import { maskPhone } from "@/lib/masks"
 import { cn } from "@/lib/utils"
 import { EventHeader, type EventInfo } from "@/components/confraternizacao/shared"
@@ -39,6 +40,7 @@ interface Existing {
   adults: number
   teens: number
   children: number
+  brings_nothing: boolean
   status: "confirmed" | "cancelled"
   choices: { item_id: string }[]
 }
@@ -75,6 +77,8 @@ function CultoDaVirada() {
   const [teens, setTeens] = useState(0)
   const [children, setChildren] = useState(0)
   const [selected, setSelected] = useState<string[]>([])
+  // "Desta vez não consigo levar nada": confirma presença sem itens
+  const [bringsNothing, setBringsNothing] = useState(false)
   // Na alteração: o que a família já tinha (já conta nas vagas ocupadas)
   const [original, setOriginal] = useState<{ name: string; ids: Set<string> } | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
@@ -106,6 +110,7 @@ function CultoDaVirada() {
           setChildren(reg.children)
           const ids = reg.choices.map((c) => c.item_id)
           setSelected(ids)
+          setBringsNothing(reg.brings_nothing)
           setOriginal({ name: reg.contact_name, ids: new Set(ids) })
           setStep(1)
         }
@@ -184,7 +189,8 @@ function CultoDaVirada() {
       const err = validateFamily()
       if (err) return toast.error(err)
     }
-    if (next >= 3 && selected.length === 0) return toast.error("Escolha pelo menos um item para levar")
+    if (next >= 3 && selected.length === 0 && !bringsNothing)
+      return toast.error("Escolha pelo menos um item ou marque que desta vez não consegue levar nada")
     setStep(next)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
@@ -192,7 +198,7 @@ function CultoDaVirada() {
   const submit = async () => {
     const err = validateFamily()
     if (err) return toast.error(err)
-    if (selected.length === 0) return toast.error("Escolha pelo menos um item para levar")
+    if (selected.length === 0 && !bringsNothing) return toast.error("Escolha pelo menos um item para levar")
 
     setSubmitting(true)
     try {
@@ -205,7 +211,8 @@ function CultoDaVirada() {
           adults,
           teens,
           children,
-          item_ids: selected,
+          item_ids: bringsNothing ? [] : selected,
+          brings_nothing: bringsNothing,
           website,
         }),
       })
@@ -461,20 +468,47 @@ function CultoDaVirada() {
                   selected={selected.includes(item.id)}
                   selfName={name.trim()}
                   onToggle={() => toggle(item.id)}
+                  disabled={bringsNothing}
                 />
               ))}
             </section>
           ))}
+
+          <label
+            htmlFor="brings-nothing"
+            className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed p-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
+          >
+            <Checkbox
+              id="brings-nothing"
+              checked={bringsNothing}
+              onCheckedChange={(v) => {
+                const on = v === true
+                if (on && selected.length > 0) toast("Os itens que você tinha escolhido foram desmarcados")
+                if (on) setSelected([])
+                setBringsNothing(on)
+              }}
+              className="mt-0.5"
+            />
+            <span className="space-y-1">
+              <span className="block font-medium">Desta vez não consigo levar nada</span>
+              <span className="block text-sm text-muted-foreground">
+                Sem problema! Confirme sua presença do mesmo jeito: queremos muito você com a gente. Isso fica só
+                entre você e a organização.
+              </span>
+            </span>
+          </label>
 
           <div className="sticky bottom-0 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <div className="flex items-center justify-between gap-3">
               <Button variant="outline" onClick={() => goTo(1)}>
                 <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
               </Button>
-              <span className="text-sm text-muted-foreground">
-                {selected.length} {selected.length === 1 ? "item escolhido" : "itens escolhidos"}
+              <span className="text-center text-sm text-muted-foreground">
+                {bringsNothing
+                  ? "Sem item desta vez"
+                  : `${selected.length} ${selected.length === 1 ? "item escolhido" : "itens escolhidos"}`}
               </span>
-              <Button onClick={() => goTo(3)} disabled={selected.length === 0}>
+              <Button onClick={() => goTo(3)} disabled={selected.length === 0 && !bringsNothing}>
                 Continuar <ArrowRight className="ml-2 h-4 w-4" />
               </Button>
             </div>
@@ -507,6 +541,12 @@ function CultoDaVirada() {
             </div>
             <div>
               <p className="mb-2 text-muted-foreground">Vou levar</p>
+              {bringsNothing && (
+                <div className="flex gap-3 rounded-lg bg-primary/5 p-3">
+                  <HandHeart className="h-5 w-5 shrink-0 text-primary" />
+                  <p>Desta vez não consigo levar nada. Tudo bem: o importante é você estar com a gente!</p>
+                </div>
+              )}
               <ul className="space-y-2">
                 {selectedItems.map((i) => (
                   <li key={i.id} className="rounded-lg border bg-primary/5 px-3 py-2">

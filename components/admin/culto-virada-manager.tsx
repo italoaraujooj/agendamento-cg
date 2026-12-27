@@ -78,6 +78,7 @@ interface Registration {
   adults: number
   teens: number
   children: number
+  brings_nothing: boolean
   status: "confirmed" | "cancelled"
   created_at: string
   updated_at: string
@@ -141,6 +142,7 @@ export function CultoViradaManager() {
     const limited = (data?.items ?? []).filter((i) => i.active && i.slots !== null)
     return {
       families: confirmed.length,
+      nothing: confirmed.filter((r) => r.brings_nothing).length,
       people: confirmed.reduce((s, r) => s + total(r), 0),
       adults: confirmed.reduce((s, r) => s + r.adults, 0),
       teens: confirmed.reduce((s, r) => s + r.teens, 0),
@@ -265,7 +267,7 @@ export function CultoViradaManager() {
       r.teens,
       r.children,
       total(r),
-      r.item_ids.map((id) => itemsById.get(id)?.name ?? "").join(" | "),
+      r.brings_nothing ? "Sem item desta vez" : r.item_ids.map((id) => itemsById.get(id)?.name ?? "").join(" | "),
       dateTimeBR(r.created_at),
     ])
     const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
@@ -323,7 +325,7 @@ export function CultoViradaManager() {
           r.contact_name,
           maskPhone(r.contact_phone),
           `${total(r)} (${r.adults}A ${r.teens}Ad ${r.children}C)`,
-          r.item_ids.map((id) => itemsById.get(id)?.name ?? "").join("\n"),
+          r.brings_nothing ? "Sem item desta vez" : r.item_ids.map((id) => itemsById.get(id)?.name ?? "").join("\n"),
         ]),
       styles: { fontSize: 8, valign: "top" },
       headStyles: { fillColor: [59, 130, 246] },
@@ -382,7 +384,12 @@ export function CultoViradaManager() {
       <EventForm event={data.event} onSaved={load} />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat icon={Users} label="Famílias" value={stats.families} />
+        <Stat
+          icon={Users}
+          label="Famílias"
+          value={stats.families}
+          hint={stats.nothing > 0 ? `${stats.families - stats.nothing} levam itens · ${stats.nothing} sem item` : undefined}
+        />
         <Card>
           <CardContent className="space-y-2 p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -593,6 +600,11 @@ export function CultoViradaManager() {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
+                  {r.brings_nothing && (
+                    <Badge variant="outline" className="border-dashed font-normal">
+                      Sem item desta vez
+                    </Badge>
+                  )}
                   {r.item_ids.map((id) => (
                     <span key={id} className="rounded-full border border-primary/30 bg-primary/5 px-2.5 py-0.5 text-xs">
                       {itemsById.get(id)?.name ?? "Item removido"}
