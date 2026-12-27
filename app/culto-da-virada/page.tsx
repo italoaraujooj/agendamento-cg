@@ -298,15 +298,12 @@ function CultoDaVirada() {
               excelência, pedimos que confirmem a presença e escolham o que vão levar.
             </p>
             <div className="rounded-lg border bg-muted/40 p-4">
-              <p className="font-medium">Nossa sugestão para cada família:</p>
+              <p className="font-medium">Como funciona:</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
-                <li>um item de comida (prato salgado, sobremesa ou fruta);</li>
-                <li>uma bebida;</li>
-                <li>e, se puder, um item dos descartáveis.</li>
+                <li>cada família escolhe pelo menos um prato da lista (salgado ou sobremesa);</li>
+                <li>cada item tem um número limitado de famílias, para a mesa ficar variada: quando esgota, escolha outro;</li>
+                <li>arroz, farofa, refrigerantes e descartáveis ficam por conta da organização.</li>
               </ul>
-              <p className="mt-2 text-sm text-muted-foreground">
-                Alguns itens têm vagas limitadas para a mesa ficar variada. Quando um item esgota, escolha outro.
-              </p>
             </div>
             <p>Pedimos apenas um preenchimento por família, contando também seus convidados.</p>
             <p className="font-medium">Que possamos começar 2027 juntos, celebrando a fidelidade do nosso Deus!</p>
