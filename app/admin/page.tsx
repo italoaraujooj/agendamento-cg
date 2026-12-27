@@ -33,10 +33,12 @@ import {
   UserCog,
   Megaphone,
   PartyPopper,
+  Sparkles,
 } from "lucide-react"
 import { ExternalRentalsManager } from "@/components/admin/external-rentals"
 import { AnnouncementsManager } from "@/components/admin/announcements-manager"
 import { ConfraternizacaoManager } from "@/components/admin/confraternizacao-manager"
+import { CultoViradaManager } from "@/components/admin/culto-virada-manager"
 import { supabase } from "@/lib/supabase/client"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -843,7 +845,7 @@ export default function AdminPage() {
 
       <div className="container mx-auto px-4 py-6">
         {/* Tabs Principais no Subheader */}
-        <Tabs defaultValue={canSeeBookings ? 'bookings' : canSeeRentals ? 'rentals' : canSeeAvisos ? 'avisos' : canSeeConfra ? 'confra' : 'users'} className="w-full">
+        <Tabs defaultValue={canSeeBookings ? 'bookings' : canSeeRentals ? 'rentals' : canSeeAvisos ? 'avisos' : canSeeConfra ? 'virada' : 'users'} className="w-full">
           <TabsList className="flex w-full mb-6 h-auto justify-start overflow-x-auto">
             {canSeeBookings && (
               <TabsTrigger value="bookings" className="flex flex-1 items-center gap-2 text-sm md:text-base py-3">
@@ -864,6 +866,13 @@ export default function AdminPage() {
                 <Megaphone className="h-4 w-4 md:h-5 md:w-5" />
                 <span className="hidden sm:inline">Avisos no Culto</span>
                 <span className="sm:hidden">Avisos</span>
+              </TabsTrigger>
+            )}
+            {canSeeConfra && (
+              <TabsTrigger value="virada" className="flex flex-1 items-center gap-2 text-sm md:text-base py-3">
+                <Sparkles className="h-4 w-4 md:h-5 md:w-5" />
+                <span className="hidden sm:inline">Culto da Virada</span>
+                <span className="sm:hidden">Virada</span>
               </TabsTrigger>
             )}
             {canSeeConfra && (
@@ -1110,7 +1119,14 @@ export default function AdminPage() {
             </TabsContent>
           )}
 
-          {/* Conteúdo da Confraternização de fim de ano */}
+          {/* Conteúdo do Culto da Virada */}
+          {canSeeConfra && (
+            <TabsContent value="virada">
+              <CultoViradaManager />
+            </TabsContent>
+          )}
+
+          {/* Conteúdo da Confraternização de fim de ano (já realizada: histórico) */}
           {canSeeConfra && (
             <TabsContent value="confra">
               <ConfraternizacaoManager />

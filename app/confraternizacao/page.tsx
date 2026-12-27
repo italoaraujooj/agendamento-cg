@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
-import { AlertCircle, Baby, HandHeart, Heart, Loader2, Plus, Trash2, Users } from "lucide-react"
+import { AlertCircle, ArrowRight, Baby, HandHeart, Heart, Loader2, Plus, Sparkles, Trash2, Users } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -18,6 +18,8 @@ import { EventHeader, brl, type EventInfo } from "@/components/confraternizacao/
 interface Summary {
   event: EventInfo
   open: boolean
+  /** O dia do evento já passou */
+  over?: boolean
   price: number
   free_max_age: number
   max_participants: number
@@ -140,9 +142,27 @@ export default function ConfraternizacaoPage() {
         <EventHeader event={summary.event} />
         <Card>
           <CardContent className="pt-6 text-center text-muted-foreground">
-            As inscrições estão encerradas. Se você já se inscreveu, use o link que recebeu ao concluir a inscrição.
+            {summary.over
+              ? "A confraternização já aconteceu. Obrigado a todos que estiveram com a gente!"
+              : "As inscrições estão encerradas. Se você já se inscreveu, use o link que recebeu ao concluir a inscrição."}
           </CardContent>
         </Card>
+        {summary.over && (
+          <Card className="border-primary/30 bg-primary/5">
+            <CardContent className="flex flex-col items-center gap-3 pt-6 text-center sm:flex-row sm:text-left">
+              <Sparkles className="h-8 w-8 shrink-0 text-primary" />
+              <div className="flex-1">
+                <p className="font-semibold">Culto da Virada</p>
+                <p className="text-sm text-muted-foreground">Confirme a presença da sua família e escolha o que levar para a ceia.</p>
+              </div>
+              <Button asChild>
+                <Link href="/culto-da-virada">
+                  Inscrever minha família <ArrowRight className="ml-2 h-4 w-4" />
+                </Link>
+              </Button>
+            </CardContent>
+          </Card>
+        )}
       </div>
     )
   }

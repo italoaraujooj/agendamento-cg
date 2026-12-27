@@ -29,7 +29,17 @@ export function formatEventDate(date: string | null) {
   })
 }
 
-export function EventHeader({ event, price }: { event: EventInfo; price?: number }) {
+export function EventHeader({
+  event,
+  price,
+  icon: HeaderIcon = PartyPopper,
+  subtitle,
+}: {
+  event: EventInfo
+  price?: number
+  icon?: React.ComponentType<{ className?: string }>
+  subtitle?: React.ReactNode
+}) {
   const date = formatEventDate(event.date)
   const chips = [
     date && { icon: CalendarDays, text: date.charAt(0).toUpperCase() + date.slice(1) },
@@ -50,11 +60,12 @@ export function EventHeader({ event, price }: { event: EventInfo; price?: number
 
       <div className="relative flex flex-col items-center gap-4">
         <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary ring-1 ring-primary/20">
-          <PartyPopper className="h-6 w-6" />
+          <HeaderIcon className="h-6 w-6" />
         </div>
         <div className="space-y-1.5">
           <p className="text-xs font-medium uppercase tracking-[0.2em] text-primary">Igreja Cidade Viva CG</p>
           <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{event.title}</h1>
+          {subtitle && <div className="text-sm text-muted-foreground">{subtitle}</div>}
         </div>
         {chips.length > 0 && (
           <ul className="flex flex-wrap justify-center gap-2">
