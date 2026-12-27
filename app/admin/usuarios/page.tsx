@@ -137,7 +137,7 @@ const PERMISSIONS = [
   { key: "manage_external_rentals", label: "Gerenciar locações externas", description: "Acesso ao módulo de locações, pagamentos e custos" },
   { key: "access_escalas", label: "Acesso ao módulo de Escalas", description: "Pode acessar /escalas e visualizar ministérios" },
   { key: "manage_avisos", label: "Gerenciar Avisos", description: "Pode aprovar/rejeitar avisos e ver a listagem de avisos programados" },
-  { key: "manage_confraternizacao", label: "Confraternização", description: "Gerencia as inscrições da confraternização e confirma pagamentos" },
+  { key: "manage_confraternizacao", label: "Eventos de fim de ano", description: "Gerencia a confraternização (inscrições e pagamentos) e o Culto da Virada (famílias e itens da ceia)" },
 ] as const
 
 const PERMISSIONS_BY_MODULE = [
@@ -164,10 +164,10 @@ const PERMISSIONS_BY_MODULE = [
     ],
   },
   {
-    module: "Confraternização",
-    description: "Inscrições da confraternização de fim de ano",
+    module: "Eventos de fim de ano",
+    description: "Confraternização e Culto da Virada",
     permissions: [
-      { key: "manage_confraternizacao", label: "Gerenciar inscrições", description: "Vê os inscritos, confirma pagamentos e exporta a lista" },
+      { key: "manage_confraternizacao", label: "Gerenciar inscrições", description: "Vê os inscritos, confirma pagamentos, edita os itens da ceia e exporta as listas" },
     ],
   },
 ] as const
@@ -177,7 +177,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   manage_external_rentals: "Locações externas",
   access_escalas: "Escalas",
   manage_avisos: "Avisos",
-  manage_confraternizacao: "Confraternização",
+  manage_confraternizacao: "Eventos de fim de ano",
 }
 
 const ROLE_CONFIG = {

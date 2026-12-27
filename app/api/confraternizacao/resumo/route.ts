@@ -5,6 +5,7 @@ import {
   MAX_PARTICIPANTS,
   PRICE_PER_PERSON,
   eventInfo,
+  eventIsOver,
   pixReceiver,
   registrationsOpen,
 } from "@/lib/confraternizacao/config"
@@ -30,6 +31,7 @@ export async function GET() {
   return NextResponse.json({
     event,
     open: registrationsOpen(event),
+    over: eventIsOver(event),
     price: PRICE_PER_PERSON,
     free_max_age: FREE_MAX_AGE,
     max_participants: MAX_PARTICIPANTS,
