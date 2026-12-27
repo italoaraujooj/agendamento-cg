@@ -115,6 +115,7 @@ export interface RegistrationRow {
   adults: number
   teens: number
   children: number
+  brings_nothing: boolean
   status: "confirmed" | "cancelled"
   created_at: string
   updated_at: string
@@ -137,10 +138,10 @@ export async function loadItems(supabase: SupabaseClient, { includeInactive = fa
 /** Inscrições confirmadas e suas escolhas. */
 export async function loadConfirmed(supabase: SupabaseClient) {
   const [regs, choices] = await Promise.all([
-    fetchAll<Pick<RegistrationRow, "id" | "contact_name" | "adults" | "teens" | "children" | "created_at">>(() =>
+    fetchAll<Pick<RegistrationRow, "id" | "contact_name" | "adults" | "teens" | "children" | "brings_nothing" | "created_at">>(() =>
       supabase
         .from("virada_registrations")
-        .select("id, contact_name, adults, teens, children, created_at")
+        .select("id, contact_name, adults, teens, children, brings_nothing, created_at")
         .eq("status", "confirmed")
         .order("id")
     ),
@@ -167,6 +168,8 @@ export function saveErrorMessage(message: string | undefined): { status: number;
     return { status: 409, error: `“${message.slice(9)}” acabou de esgotar. Escolha outro item.` }
   if (message.startsWith("indisponivel:"))
     return { status: 409, error: `“${message.slice(13)}” não está mais disponível. Escolha outro item.` }
+  if (message.includes("sem_item_com_itens"))
+    return { status: 400, error: "Desmarque “não consigo levar nada” ou tire os itens escolhidos" }
   if (message.includes("sem_itens")) return { status: 400, error: "Escolha pelo menos um item para levar" }
   if (message.includes("item_inexistente")) return { status: 409, error: "Um dos itens não existe mais. Recarregue a página." }
   if (message.includes("nao_encontrada")) return { status: 404, error: "Inscrição não encontrada ou cancelada" }

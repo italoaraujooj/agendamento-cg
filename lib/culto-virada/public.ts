@@ -36,6 +36,7 @@ export async function publicSummary(supabase: SupabaseClient) {
     items: list,
     totals: {
       families: confirmed.registrations.length,
+      bringing: confirmed.registrations.filter((r) => !r.brings_nothing).length,
       people: confirmed.registrations.reduce((s, r) => s + r.adults + r.teens + r.children, 0),
       slots: limited.reduce((s, i) => s + i.slots!, 0),
       taken: limited.reduce((s, i) => s + Math.min(i.taken, i.slots!), 0),

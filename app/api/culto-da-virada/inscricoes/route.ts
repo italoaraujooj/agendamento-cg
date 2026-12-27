@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
       p_teens: body.teens,
       p_children: body.children,
       p_item_ids: body.item_ids,
+      p_brings_nothing: body.brings_nothing,
     })
     if (error) {
       const known = saveErrorMessage(error.message)

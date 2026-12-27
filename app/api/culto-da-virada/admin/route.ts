@@ -17,7 +17,7 @@ export async function GET() {
       fetchAll<RegistrationRow>(() =>
         supabase
           .from("virada_registrations")
-          .select("id, access_token, contact_name, contact_phone, adults, teens, children, status, created_at, updated_at")
+          .select("id, access_token, contact_name, contact_phone, adults, teens, children, brings_nothing, status, created_at, updated_at")
           .order("id")
       ),
       fetchAll<ChoiceRow>(() =>

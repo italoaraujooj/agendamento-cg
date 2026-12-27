@@ -14,7 +14,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
   const { data: reg, error } = await supabase
     .from("virada_registrations")
     .select(
-      "contact_name, contact_phone, adults, teens, children, status, created_at, updated_at, virada_choices(item_id, virada_items(name, detail, category))"
+      "contact_name, contact_phone, adults, teens, children, brings_nothing, status, created_at, updated_at, virada_choices(item_id, virada_items(name, detail, category))"
     )
     .eq("access_token", token)
     .maybeSingle()
@@ -42,6 +42,7 @@ export async function GET(_request: NextRequest, { params }: Ctx) {
       adults: reg.adults,
       teens: reg.teens,
       children: reg.children,
+      brings_nothing: reg.brings_nothing,
       status: reg.status,
       created_at: reg.created_at,
       updated_at: reg.updated_at,
@@ -75,6 +76,7 @@ export async function PUT(request: NextRequest, { params }: Ctx) {
     p_teens: body.teens,
     p_children: body.children,
     p_item_ids: body.item_ids,
+    p_brings_nothing: body.brings_nothing,
   })
   if (error) {
     const known = saveErrorMessage(error.message)

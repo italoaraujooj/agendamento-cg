@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { useParams, useSearchParams } from "next/navigation"
 import Link from "next/link"
-import { AlertCircle, CheckCircle2, Copy, Loader2, Pencil, Sparkles, XCircle } from "lucide-react"
+import { AlertCircle, CheckCircle2, Copy, HandHeart, Loader2, Pencil, Sparkles, XCircle } from "lucide-react"
 import { toast } from "sonner"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -30,6 +30,7 @@ interface RegistrationData {
     adults: number
     teens: number
     children: number
+    brings_nothing: boolean
     status: "confirmed" | "cancelled"
     choices: { item_id: string; name: string; detail: string | null }[]
   }
@@ -133,8 +134,12 @@ export default function ViradaInscricaoPage() {
             </p>
             <p className="text-sm text-muted-foreground">
               {confirmed
-                ? "Obrigado por contribuir com a nossa ceia. Nos vemos no Culto da Virada!"
-                : "Os itens que você ia levar ficaram livres para outras famílias."}
+                ? reg.brings_nothing
+                  ? "Que bom que você vai estar com a gente. Nos vemos no Culto da Virada!"
+                  : "Obrigado por contribuir com a nossa ceia. Nos vemos no Culto da Virada!"
+                : reg.brings_nothing
+                  ? "Se mudar de ideia, faça uma nova inscrição."
+                  : "Os itens que você ia levar ficaram livres para outras famílias."}
             </p>
           </div>
         </CardContent>
@@ -179,6 +184,12 @@ export default function ViradaInscricaoPage() {
           </div>
           <div>
             <p className="mb-2 text-muted-foreground">{confirmed ? "Vou levar" : "Ia levar"}</p>
+            {reg.brings_nothing && (
+              <div className="flex gap-3 rounded-lg bg-primary/5 p-3">
+                <HandHeart className="h-5 w-5 shrink-0 text-primary" />
+                <p>Desta vez não consigo levar nada. Se puder contribuir depois, é só alterar a inscrição.</p>
+              </div>
+            )}
             <ul className="space-y-2">
               {reg.choices.map((c) => (
                 <li key={c.item_id} className="rounded-lg border bg-primary/5 px-3 py-2">
