@@ -53,7 +53,7 @@ export function EventHeader({
   ].filter(Boolean) as { icon: React.ComponentType<{ className?: string }>; text: string; href?: string }[]
 
   return (
-    <header className="relative overflow-hidden rounded-xl border bg-card px-6 py-8 text-center shadow-sm md:px-10">
+    <header className="relative overflow-hidden rounded-card bg-card px-6 py-8 text-center shadow-card md:px-10">
       {/* Detalhes discretos: faixa no topo e brilho suave na cor do sistema */}
       <div aria-hidden className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-primary/0 via-primary to-primary/0" />
       <div aria-hidden className="pointer-events-none absolute left-1/2 top-0 h-32 w-2/3 -translate-x-1/2 rounded-full bg-primary/10 blur-3xl" />
@@ -81,13 +81,13 @@ export function EventHeader({
                       title="Abrir no Google Maps"
                       className={`${chip} transition-colors hover:border-primary/40 hover:bg-primary/5 hover:text-foreground`}
                     >
-                      <Icon className="h-3.5 w-3.5 text-primary" />
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
                       <span className="underline decoration-primary/40 underline-offset-4">{text}</span>
                       <ArrowUpRight className="h-3.5 w-3.5 text-muted-foreground" />
                     </a>
                   ) : (
                     <span className={chip}>
-                      <Icon className="h-3.5 w-3.5 text-primary" />
+                      <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
                       {text}
                     </span>
                   )}

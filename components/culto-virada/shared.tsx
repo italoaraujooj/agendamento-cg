@@ -12,6 +12,8 @@ export interface PublicItem {
   slots: number | null
   taken: number
   families: string[]
+  /** Saiu da lista, mas a família já tinha escolhido: pode manter ou tirar. */
+  retired?: boolean
 }
 
 export interface Category {
@@ -23,12 +25,13 @@ export const TOKEN_STORAGE_KEY = "culto-da-virada:token"
 
 export const peopleLabel = (n: number) => `${n} ${n === 1 ? "pessoa" : "pessoas"}`
 
-/** Texto curto das vagas de um item. */
-export function slotsLabel(slots: number | null, remaining: number) {
-  if (slots === null) return "Sem limite"
-  if (slots === 1) return remaining > 0 ? "Só 1 família" : "Já tem quem leve"
-  if (remaining <= 0) return `${slots} de ${slots} vagas`
-  return `${remaining} de ${slots} ${remaining === 1 ? "vaga" : "vagas"}`
+/** Texto curto das vagas de um item. `remaining` não conta a escolha da própria família. */
+export function slotsLabel(slots: number | null, remaining: number, selected = false) {
+  if (slots === null) return "Sem limite de famílias"
+  if (slots === 1) return selected || remaining > 0 ? "Só 1 família" : "Já tem quem leve"
+  const left = remaining - (selected ? 1 : 0)
+  if (left <= 0) return `Todas as ${slots} vagas preenchidas`
+  return `${left === 1 ? "Resta" : "Restam"} ${left} de ${slots} vagas`
 }
 
 /** Barra de progresso simples na cor do sistema. */
@@ -86,10 +89,11 @@ export function CounterInput({
   max: number
 }) {
   return (
-    <div className="space-y-1.5">
-      <label htmlFor={id} className="text-sm font-medium leading-none">
+    <div className="space-y-2">
+      {/* Rótulo e dica na mesma linha: os botões ficam alinhados com ou sem dica */}
+      <label htmlFor={id} className="flex h-4 items-center gap-1.5 whitespace-nowrap text-sm font-medium leading-none">
         {label}
-        {hint && <span className="block pt-1 text-xs font-normal text-muted-foreground">{hint}</span>}
+        {hint && <span className="text-xs font-normal text-muted-foreground">{hint}</span>}
       </label>
       <div className="flex items-center gap-2">
         <Button
@@ -104,16 +108,16 @@ export function CounterInput({
         </Button>
         <input
           id={id}
-          type="number"
+          type="text"
           inputMode="numeric"
-          min={0}
-          max={max}
+          autoComplete="off"
           value={value}
+          onFocus={(e) => e.target.select()}
           onChange={(e) => {
             const n = Number.parseInt(e.target.value, 10)
             onChange(Number.isNaN(n) ? 0 : Math.min(max, Math.max(0, n)))
           }}
-          className="h-10 w-full min-w-0 rounded-md border border-input bg-background text-center text-base font-semibold ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="h-10 w-full min-w-0 rounded-xl border border-input bg-card text-center text-base font-semibold outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
         />
         <Button
           type="button"
@@ -157,7 +161,7 @@ export function ItemCard({
   return (
     <div
       className={cn(
-        "rounded-xl border p-4 shadow-sm transition-colors",
+        "rounded-card border p-4 shadow-card transition-colors",
         selected ? "border-primary bg-primary/5 ring-1 ring-primary/30" : soldOut ? "bg-muted/60" : "bg-card"
       )}
     >
@@ -166,27 +170,26 @@ export function ItemCard({
           <p className={cn("font-semibold leading-snug", soldOut && "text-muted-foreground")}>{item.name}</p>
           {item.detail && <p className="text-sm text-muted-foreground">{item.detail}</p>}
           <p className="flex items-center gap-1 pt-0.5 text-xs text-muted-foreground">
-            {item.slots === null && <InfinityIcon className="h-3.5 w-3.5" />}
-            {item.slots === 1 && <Lock className="h-3 w-3" />}
-            {slotsLabel(item.slots, remaining)}
+            {!item.retired && item.slots === null && <InfinityIcon className="h-3.5 w-3.5" />}
+            {!item.retired && item.slots === 1 && <Lock className="h-3 w-3" />}
+            {item.retired ? "Saiu da lista, mas você pode manter" : slotsLabel(item.slots, remaining, selected)}
           </p>
         </div>
         {onToggle && (
           <Button
             type="button"
-            size="sm"
             variant={selected ? "default" : soldOut ? "secondary" : "outline"}
             onClick={onToggle}
             disabled={soldOut || disabled || busy}
-            className={cn("shrink-0", !selected && !soldOut && "border-primary/50 hover:bg-primary/10")}
+            className={"min-w-32"}
             aria-pressed={selected}
           >
             {busy ? (
-              <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : selected ? (
-              <Check className="mr-1.5 h-4 w-4" />
+              <Check className="h-4 w-4" />
             ) : null}
-            {selected ? "Vou levar" : soldOut ? "Esgotado" : "Vou levar"}
+            {soldOut ? "Esgotado" : "Vou levar"}
           </Button>
         )}
       </div>
