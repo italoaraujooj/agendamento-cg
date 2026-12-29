@@ -100,26 +100,37 @@ function CultoDaVirada({ editToken }: { editToken: string | null }) {
     return fresh
   }
 
+  /** Inscrição como está no servidor agora (pelo link de alteração). */
+  const fetchExisting = async () => {
+    const r = await fetch(`/api/culto-da-virada/inscricoes/${editToken}`, { cache: "no-store" })
+    const json = await r.json()
+    if (!r.ok) throw new Error(json.error || "Inscrição não encontrada")
+    const reg: Existing = json.registration
+    if (reg.status !== "confirmed") throw new Error("Esta inscrição foi cancelada")
+    return reg
+  }
+
+  /** Guarda o que a família já tem no servidor e devolve os ids. */
+  const applyOriginal = (reg: Existing) => {
+    const ids = new Set(reg.choices.map((c) => c.item_id))
+    setOriginal({ name: reg.contact_name, ids, choices: reg.choices })
+    return ids
+  }
+
   useEffect(() => {
     setSavedToken(localStorage.getItem(TOKEN_STORAGE_KEY))
     const load = async () => {
       try {
         await loadSummary()
         if (editToken) {
-          const r = await fetch(`/api/culto-da-virada/inscricoes/${editToken}`, { cache: "no-store" })
-          const json = await r.json()
-          if (!r.ok) throw new Error(json.error || "Inscrição não encontrada")
-          const reg: Existing = json.registration
-          if (reg.status !== "confirmed") throw new Error("Esta inscrição foi cancelada")
+          const reg = await fetchExisting()
           setName(reg.contact_name)
           setPhone(maskPhone(reg.contact_phone))
           setAdults(reg.adults)
           setTeens(reg.teens)
           setChildren(reg.children)
-          const ids = reg.choices.map((c) => c.item_id)
-          setSelected(ids)
+          setSelected([...applyOriginal(reg)])
           setBringsNothing(reg.brings_nothing)
-          setOriginal({ name: reg.contact_name, ids: new Set(ids), choices: reg.choices })
           setStep(1)
         }
       } catch (err) {
@@ -246,10 +257,15 @@ function CultoDaVirada({ editToken }: { editToken: string | null }) {
         if (res.status === 409) {
           // Alguém pegou a última vaga: atualiza a lista e volta para a escolha
           // e desmarca o que esgotou ou saiu da lista
-          const fresh = await loadSummary().catch(() => null)
+          // A inscrição pode ter sido alterada em outro aparelho: relê o que já é dela
+          const [fresh, current] = await Promise.all([
+            loadSummary().catch(() => null),
+            editToken ? fetchExisting().catch(() => null) : null,
+          ])
+          const owned = current ? applyOriginal(current) : original?.ids
           if (fresh) {
             const free = new Set(fresh.items.filter((i) => i.slots === null || i.taken < i.slots).map((i) => i.id))
-            setSelected((s) => s.filter((id) => free.has(id) || original?.ids.has(id)))
+            setSelected((s) => s.filter((id) => free.has(id) || owned?.has(id)))
           }
           showStep(2)
         }
