@@ -52,6 +52,7 @@ export default function ViradaInscricaoPage() {
       setData(json)
       setError(null)
       if (json.registration.status === "confirmed") localStorage.setItem(TOKEN_STORAGE_KEY, token)
+      else if (localStorage.getItem(TOKEN_STORAGE_KEY) === token) localStorage.removeItem(TOKEN_STORAGE_KEY)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Erro ao carregar inscrição")
     }
@@ -118,13 +119,13 @@ export default function ViradaInscricaoPage() {
       <Card
         className={
           confirmed
-            ? "border-green-300 bg-green-50 dark:border-green-900 dark:bg-green-950/30"
-            : "border-destructive/40 bg-destructive/5"
+            ? "bg-success/10"
+            : "bg-destructive/10"
         }
       >
-        <CardContent className="flex gap-4 pt-6">
+        <CardContent className="flex gap-4">
           {confirmed ? (
-            <CheckCircle2 className="h-8 w-8 shrink-0 text-green-600" />
+            <CheckCircle2 className="h-8 w-8 shrink-0 text-success" />
           ) : (
             <XCircle className="h-8 w-8 shrink-0 text-destructive" />
           )}
@@ -147,13 +148,13 @@ export default function ViradaInscricaoPage() {
 
       {confirmed && (
         <Card>
-          <CardContent className="space-y-3 pt-6 text-sm">
+          <CardContent className="space-y-3 text-sm">
             <p>
-              <strong>Guarde este link.</strong> Por ele você vê sua inscrição e pode alterar o que vai levar
-              {event.deadline ? " até o fim das inscrições" : ""}.
+              <strong>Guarde este link.</strong> Por ele você vê sua inscrição
+              {open ? ` e pode alterar o que vai levar${event.deadline ? " até o fim das inscrições" : ""}.` : ". As inscrições já encerraram e não dá mais para alterar."}
             </p>
             <Button variant="outline" size="sm" onClick={copyLink}>
-              <Copy className="mr-2 h-4 w-4" /> Copiar link da inscrição
+              <Copy className="h-4 w-4" /> Copiar link da inscrição
             </Button>
           </CardContent>
         </Card>
@@ -185,14 +186,14 @@ export default function ViradaInscricaoPage() {
           <div>
             <p className="mb-2 text-muted-foreground">{confirmed ? "Vou levar" : "Ia levar"}</p>
             {reg.brings_nothing && (
-              <div className="flex gap-3 rounded-lg bg-primary/5 p-3">
+              <div className="flex gap-3 rounded-xl bg-primary/5 p-3">
                 <HandHeart className="h-5 w-5 shrink-0 text-primary" />
-                <p>Desta vez não consigo levar nada. Se puder contribuir depois, é só alterar a inscrição.</p>
+                <p>Desta vez não consigo levar nada.{confirmed && open && " Se puder contribuir depois, é só alterar a inscrição."}</p>
               </div>
             )}
             <ul className="space-y-2">
               {reg.choices.map((c) => (
-                <li key={c.item_id} className="rounded-lg border bg-primary/5 px-3 py-2">
+                <li key={c.item_id} className="rounded-xl border bg-primary/5 px-3 py-2">
                   <p className="font-medium">{c.name}</p>
                   {c.detail && <p className="text-xs text-muted-foreground">{c.detail}</p>}
                 </li>
@@ -203,13 +204,13 @@ export default function ViradaInscricaoPage() {
       </Card>
 
       {confirmed && open && (
-        <div className="flex flex-col gap-3 sm:flex-row sm:justify-between">
+        <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
           <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmCancel(true)}>
-            <XCircle className="mr-2 h-4 w-4" /> Cancelar inscrição
+            <XCircle className="h-4 w-4" /> Cancelar inscrição
           </Button>
           <Button asChild>
             <Link href={`/culto-da-virada?editar=${token}`}>
-              <Pencil className="mr-2 h-4 w-4" /> Alterar inscrição
+              <Pencil className="h-4 w-4" /> Alterar inscrição
             </Link>
           </Button>
         </div>
@@ -228,7 +229,9 @@ export default function ViradaInscricaoPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Cancelar inscrição?</AlertDialogTitle>
             <AlertDialogDescription>
-              Sua família sai da lista e os itens que você ia levar ficam livres para outras famílias.
+              {reg.brings_nothing
+                ? "Sua família sai da lista de presença."
+                : "Sua família sai da lista e os itens que você ia levar ficam livres para outras famílias."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -241,7 +244,7 @@ export default function ViradaInscricaoPage() {
               disabled={cancelling}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {cancelling && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {cancelling && <Loader2 className="h-4 w-4 animate-spin" />}
               Cancelar inscrição
             </AlertDialogAction>
           </AlertDialogFooter>

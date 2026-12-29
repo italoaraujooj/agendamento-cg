@@ -103,6 +103,7 @@ interface ItemDraft {
 const ymdBR = (ymd: string) => ymd.split("-").reverse().join("/")
 const dateTimeBR = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 const total = (r: Pick<Registration, "adults" | "teens" | "children">) => r.adults + r.teens + r.children
 
 export function CultoViradaManager() {
@@ -117,7 +118,10 @@ export function CultoViradaManager() {
   const [savingItem, setSavingItem] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState<Item | null>(null)
 
+  const [refreshing, setRefreshing] = useState(false)
+
   const load = useCallback(async () => {
+    setRefreshing(true)
     try {
       const res = await fetch("/api/culto-da-virada/admin", { cache: "no-store" })
       const json = await res.json()
@@ -125,8 +129,11 @@ export function CultoViradaManager() {
       setData(json)
       setLoadError(null)
     } catch (err) {
-      setLoadError(err instanceof Error ? err.message : "Erro ao carregar")
+      const message = err instanceof Error ? err.message : "Erro ao carregar"
+      setLoadError(message)
+      toast.error(message)
     } finally {
+      setRefreshing(false)
       setLoading(false)
     }
   }, [])
@@ -344,10 +351,10 @@ export function CultoViradaManager() {
   if (!data) {
     return (
       <Card>
-        <CardContent className="space-y-4 pt-6 text-center">
+        <CardContent className="space-y-4 text-center">
           <p className="text-muted-foreground">{loadError ?? "Erro ao carregar"}</p>
           <Button variant="outline" onClick={load}>
-            <RefreshCw className="mr-2 h-4 w-4" /> Tentar de novo
+            <RefreshCw className="h-4 w-4" /> Tentar de novo
           </Button>
         </CardContent>
       </Card>
@@ -363,20 +370,20 @@ export function CultoViradaManager() {
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" size="sm" asChild>
             <a href="/culto-da-virada" target="_blank" rel="noopener noreferrer">
-              <ExternalLink className="mr-2 h-4 w-4" /> Página pública
+              <ExternalLink className="h-4 w-4" /> Página pública
             </a>
           </Button>
           <Button variant="outline" size="sm" onClick={() => copy(publicUrl, "Link da página copiado")}>
-            <Copy className="mr-2 h-4 w-4" /> Copiar link
+            <Copy className="h-4 w-4" /> Copiar link
           </Button>
           <Button variant="outline" size="sm" onClick={exportPdf}>
-            <FileText className="mr-2 h-4 w-4" /> PDF
+            <FileText className="h-4 w-4" /> PDF
           </Button>
           <Button variant="outline" size="sm" onClick={exportCsv}>
-            <Download className="mr-2 h-4 w-4" /> CSV
+            <Download className="h-4 w-4" /> CSV
           </Button>
-          <Button variant="ghost" size="icon" onClick={load} aria-label="Atualizar">
-            <RefreshCw className="h-4 w-4" />
+          <Button variant="ghost" size="icon" className="size-8 rounded-lg" onClick={load} disabled={refreshing} aria-label="Atualizar">
+            <RefreshCw className={refreshing ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           </Button>
         </div>
       </div>
@@ -388,9 +395,9 @@ export function CultoViradaManager() {
           icon={Users}
           label="Famílias"
           value={stats.families}
-          hint={stats.nothing > 0 ? `${stats.families - stats.nothing} levam itens · ${stats.nothing} sem item` : undefined}
+          hint={stats.nothing > 0 ? `${plural(stats.families - stats.nothing, "leva", "levam")} itens · ${stats.nothing} sem item` : undefined}
         />
-        <Card>
+        <Card className="py-0">
           <CardContent className="space-y-2 p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <User className="h-3.5 w-3.5" /> Pessoas
@@ -408,7 +415,7 @@ export function CultoViradaManager() {
           value={`${stats.adults} / ${stats.teens} / ${stats.children}`}
           hint="adultos / adolescentes / crianças"
         />
-        <Card>
+        <Card className="py-0">
           <CardContent className="space-y-2 p-4">
             <div className="flex items-center gap-2 text-xs text-muted-foreground">
               <UtensilsCrossed className="h-3.5 w-3.5" /> Escolhas
@@ -437,7 +444,7 @@ export function CultoViradaManager() {
               size="sm"
               onClick={() => setItemDraft({ category: data.categories[0]?.key ?? "salgados", name: "", detail: "", slots: "1" })}
             >
-              <Plus className="mr-2 h-4 w-4" /> Adicionar item
+              <Plus className="h-4 w-4" /> Adicionar item
             </Button>
           </div>
 
@@ -457,22 +464,22 @@ export function CultoViradaManager() {
                   const fams = familiesByItem.get(item.id) ?? []
                   const full = item.slots !== null && item.taken >= item.slots
                   return (
-                    <Card key={item.id} className={item.active ? "" : "opacity-60"}>
+                    <Card key={item.id} className={item.active ? "py-0" : "py-0 opacity-60"}>
                       <CardContent className="space-y-2 p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <p className="font-medium leading-snug">
+                            <div className="font-medium leading-snug">
                               {item.name}{" "}
                               {!item.active && (
                                 <Badge variant="outline" className="ml-1 gap-1 align-middle">
                                   <EyeOff className="h-3 w-3" /> Oculto
                                 </Badge>
                               )}
-                            </p>
+                            </div>
                             {item.detail && <p className="text-sm text-muted-foreground">{item.detail}</p>}
                           </div>
-                          <div className="flex items-center gap-2">
-                            <Badge variant={full ? "default" : "secondary"}>
+                          <div className="flex w-full items-center gap-2 sm:w-auto">
+                            <Badge className="mr-auto sm:mr-0" variant={full ? "default" : "secondary"}>
                               {item.slots === null ? `${item.taken} · sem limite` : `${item.taken}/${item.slots}`}
                               {full && " · esgotado"}
                             </Badge>
@@ -542,18 +549,18 @@ export function CultoViradaManager() {
           )}
 
           {filteredRegs.map((r) => (
-            <Card key={r.id} className={r.status === "cancelled" ? "opacity-60" : ""}>
+            <Card key={r.id} className={r.status === "cancelled" ? "py-0 opacity-60" : "py-0"}>
               <CardContent className="space-y-3 p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="font-semibold">
+                    <div className="font-semibold">
                       {r.contact_name}{" "}
                       {r.status === "cancelled" && (
                         <Badge variant="destructive" className="ml-1 align-middle">
                           Cancelada
                         </Badge>
                       )}
-                    </p>
+                    </div>
                     <p className="text-sm text-muted-foreground">
                       <a
                         href={`https://wa.me/55${r.contact_phone}`}
@@ -563,14 +570,14 @@ export function CultoViradaManager() {
                       >
                         {maskPhone(r.contact_phone)}
                       </a>{" "}
-                      · {total(r)} {total(r) === 1 ? "pessoa" : "pessoas"} ({r.adults} adultos, {r.teens} adolescentes,{" "}
-                      {r.children} crianças) · {dateTimeBR(r.created_at)}
+                      · {total(r)} {total(r) === 1 ? "pessoa" : "pessoas"} ({plural(r.adults, "adulto", "adultos")},{" "}
+                      {plural(r.teens, "adolescente", "adolescentes")}, {plural(r.children, "criança", "crianças")}) · {dateTimeBR(r.created_at)}
                     </p>
                   </div>
-                  <div className="flex gap-1">
+                  <div className="-ml-2.5 flex flex-wrap gap-1 sm:ml-0">
                     <Button variant="ghost" size="sm" asChild>
                       <a href={`/culto-da-virada/inscricao/${r.access_token}`} target="_blank" rel="noopener noreferrer">
-                        <ExternalLink className="mr-1.5 h-4 w-4" /> Abrir
+                        <ExternalLink className="h-4 w-4" /> Abrir
                       </a>
                     </Button>
                     <Button
@@ -580,7 +587,7 @@ export function CultoViradaManager() {
                         copy(`${window.location.origin}/culto-da-virada/inscricao/${r.access_token}`, "Link da inscrição copiado")
                       }
                     >
-                      <Copy className="mr-1.5 h-4 w-4" /> Link
+                      <Copy className="h-4 w-4" /> Link
                     </Button>
                     {r.status === "confirmed" ? (
                       <Button
@@ -590,11 +597,11 @@ export function CultoViradaManager() {
                         disabled={busy === r.id}
                         onClick={() => setConfirmCancel(r)}
                       >
-                        <XCircle className="mr-1.5 h-4 w-4" /> Cancelar
+                        <XCircle className="h-4 w-4" /> Cancelar
                       </Button>
                     ) : (
                       <Button variant="ghost" size="sm" disabled={busy === r.id} onClick={() => setRegStatus(r, "reopen")}>
-                        <RotateCcw className="mr-1.5 h-4 w-4" /> Reabrir
+                        <RotateCcw className="h-4 w-4" /> Reabrir
                       </Button>
                     )}
                   </div>
@@ -626,9 +633,9 @@ export function CultoViradaManager() {
           {itemDraft && (
             <form onSubmit={saveItem} className="space-y-4">
               <div className="space-y-1.5">
-                <Label>Categoria</Label>
+                <Label htmlFor="item-category">Categoria</Label>
                 <Select value={itemDraft.category} onValueChange={(v) => setItemDraft({ ...itemDraft, category: v })}>
-                  <SelectTrigger>
+                  <SelectTrigger id="item-category" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -677,12 +684,12 @@ export function CultoViradaManager() {
                   1 = só uma família leva. Reduzir as vagas não tira quem já escolheu.
                 </p>
               </div>
-              <DialogFooter>
+              <DialogFooter className="gap-2 sm:gap-0">
                 <Button type="button" variant="outline" onClick={() => setItemDraft(null)}>
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={savingItem}>
-                  {savingItem ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                  {savingItem ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                   Salvar
                 </Button>
               </DialogFooter>
@@ -708,6 +715,7 @@ export function CultoViradaManager() {
                 if (confirmDelete) deleteItem(confirmDelete)
                 setConfirmDelete(null)
               }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               {confirmDelete && confirmDelete.taken > 0 ? "Ocultar" : "Apagar"}
             </AlertDialogAction>
@@ -730,6 +738,7 @@ export function CultoViradaManager() {
                 if (confirmCancel) setRegStatus(confirmCancel, "cancel")
                 setConfirmCancel(null)
               }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
               Cancelar inscrição
             </AlertDialogAction>
@@ -792,7 +801,7 @@ function EventForm({ event, onSaved }: { event: EventSettings; onSaved: () => Pr
   return (
     <Card>
       <CardHeader className="cursor-pointer select-none" onClick={() => setOpen((o) => !o)}>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center justify-between gap-3">
           <div className="min-w-0">
             <CardTitle className="flex items-center gap-2 text-lg">
               <CalendarDays className="h-5 w-5 text-primary" /> Dados do evento
@@ -840,7 +849,7 @@ function EventForm({ event, onSaved }: { event: EventSettings; onSaved: () => Pr
             </p>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={saving}>
-                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 Salvar
               </Button>
             </div>
@@ -863,7 +872,7 @@ function Stat({
   hint?: string
 }) {
   return (
-    <Card>
+    <Card className="py-0">
       <CardContent className="p-4">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <Icon className="h-3.5 w-3.5" />

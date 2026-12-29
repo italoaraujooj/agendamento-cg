@@ -1,6 +1,6 @@
 "use client"
 
-import { Suspense, useEffect, useMemo, useState } from "react"
+import { Suspense, useEffect, useMemo, useRef, useState } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import Link from "next/link"
 import { AlertCircle, ArrowLeft, ArrowRight, HandHeart, Loader2, Search, Sparkles, UtensilsCrossed, Users } from "lucide-react"
@@ -42,7 +42,7 @@ interface Existing {
   children: number
   brings_nothing: boolean
   status: "confirmed" | "cancelled"
-  choices: { item_id: string }[]
+  choices: { item_id: string; name: string; detail: string | null; category: string }[]
 }
 
 const STEPS = ["Apresentação", "Dados da família", "O que vou levar", "Confirmação"]
@@ -57,14 +57,20 @@ export default function CultoDaViradaPage() {
         </div>
       }
     >
-      <CultoDaVirada />
+      <CultoDaViradaPorLink />
     </Suspense>
   )
 }
 
-function CultoDaVirada() {
-  const router = useRouter()
+/** Recomeça do zero ao trocar entre inscrição nova e alteração (mesma rota). */
+function CultoDaViradaPorLink() {
   const editToken = useSearchParams().get("editar")
+  return <CultoDaVirada key={editToken ?? "nova"} editToken={editToken} />
+}
+
+function CultoDaVirada({ editToken }: { editToken: string | null }) {
+  const router = useRouter()
+  const stepsRef = useRef<HTMLDivElement>(null)
 
   const [summary, setSummary] = useState<Summary | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
@@ -80,7 +86,7 @@ function CultoDaVirada() {
   // "Desta vez não consigo levar nada": confirma presença sem itens
   const [bringsNothing, setBringsNothing] = useState(false)
   // Na alteração: o que a família já tinha (já conta nas vagas ocupadas)
-  const [original, setOriginal] = useState<{ name: string; ids: Set<string> } | null>(null)
+  const [original, setOriginal] = useState<{ name: string; ids: Set<string>; choices: Existing["choices"] } | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
   const [search, setSearch] = useState("")
   const [website, setWebsite] = useState("") // honeypot
@@ -89,7 +95,9 @@ function CultoDaVirada() {
   const loadSummary = async () => {
     const r = await fetch("/api/culto-da-virada/resumo", { cache: "no-store" })
     if (!r.ok) throw new Error()
-    setSummary(await r.json())
+    const fresh: Summary = await r.json()
+    setSummary(fresh)
+    return fresh
   }
 
   useEffect(() => {
@@ -111,11 +119,13 @@ function CultoDaVirada() {
           const ids = reg.choices.map((c) => c.item_id)
           setSelected(ids)
           setBringsNothing(reg.brings_nothing)
-          setOriginal({ name: reg.contact_name, ids: new Set(ids) })
+          setOriginal({ name: reg.contact_name, ids: new Set(ids), choices: reg.choices })
           setStep(1)
         }
       } catch (err) {
-        setLoadError(err instanceof Error && err.message ? err.message : "Não foi possível carregar a página.")
+        // TypeError = sem conexão: a mensagem do navegador vem em inglês
+        const message = err instanceof Error && !(err instanceof TypeError) ? err.message : ""
+        setLoadError(message || "Não foi possível carregar a página.")
       }
     }
     load()
@@ -125,6 +135,16 @@ function CultoDaVirada() {
   const people = adults + teens + children
   const maxChoices = summary?.max_choices ?? 6
   const maxPerGroup = summary?.max_per_group ?? 50
+
+  /** Itens da lista + os que a família já tinha e a organização ocultou depois. */
+  const items = useMemo<PublicItem[]>(() => {
+    if (!summary) return []
+    const listed = new Set(summary.items.map((i) => i.id))
+    const retired = (original?.choices ?? [])
+      .filter((c) => !listed.has(c.item_id))
+      .map((c) => ({ id: c.item_id, category: c.category, name: c.name, detail: c.detail, slots: null, taken: 0, families: [], retired: true }))
+    return [...summary.items, ...retired]
+  }, [summary, original])
 
   /** Vagas livres para esta família (desconta a própria escolha anterior). */
   const remainingOf = (item: PublicItem) => {
@@ -144,14 +164,11 @@ function CultoDaVirada() {
   }
 
   const toggle = (id: string) => {
-    setSelected((s) => {
-      if (s.includes(id)) return s.filter((x) => x !== id)
-      if (s.length >= maxChoices) {
-        toast.error(`Escolha no máximo ${maxChoices} itens`)
-        return s
-      }
-      return [...s, id]
-    })
+    if (selected.includes(id)) return setSelected(selected.filter((x) => x !== id))
+    if (selected.length >= maxChoices) return toast.error(`Escolha no máximo ${maxChoices} itens`)
+    // Escolher um item desfaz o "não consigo levar nada"
+    setBringsNothing(false)
+    setSelected([...selected, id])
   }
 
   const visibleByCategory = useMemo(() => {
@@ -164,7 +181,7 @@ function CultoDaVirada() {
     return summary.categories
       .map((c) => ({
         ...c,
-        items: summary.items.filter((i) => {
+        items: items.filter((i) => {
           if (i.category !== c.key) return false
           if (filter === "mine" && !selected.includes(i.id)) return false
           if (filter === "available" && !selected.includes(i.id) && remainingOf(i) <= 0) return false
@@ -175,29 +192,37 @@ function CultoDaVirada() {
       }))
       .filter((c) => c.items.length > 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [summary, filter, search, selected, original])
+  }, [summary, items, filter, search, selected, original])
 
   const validateFamily = () => {
-    if (name.trim().length < 3) return "Informe seu nome ou o nome da família"
-    if (phone.replace(/\D/g, "").length < 10) return "Informe um telefone com DDD"
-    if (people < 1) return "Informe quantas pessoas vão participar"
+    if (name.trim().length < 3) return { field: "name", message: "Informe seu nome ou o nome da família" }
+    if (phone.replace(/\D/g, "").length < 10) return { field: "phone", message: "Informe um telefone com DDD" }
+    if (people < 1) return { field: "adults", message: "Informe quantas pessoas vão participar" }
     return null
   }
 
   const goTo = (next: number) => {
     if (next >= 2) {
       const err = validateFamily()
-      if (err) return toast.error(err)
+      if (err) {
+        document.getElementById(err.field)?.focus()
+        return toast.error(err.message)
+      }
     }
     if (next >= 3 && selected.length === 0 && !bringsNothing)
       return toast.error("Escolha pelo menos um item ou marque que desta vez não consegue levar nada")
+    showStep(next)
+  }
+
+  /** Troca a etapa e rola até o começo dela (no celular o cabeçalho ocupa meia tela). */
+  const showStep = (next: number) => {
     setStep(next)
-    window.scrollTo({ top: 0, behavior: "smooth" })
+    requestAnimationFrame(() => stepsRef.current?.scrollIntoView({ block: "start" }))
   }
 
   const submit = async () => {
     const err = validateFamily()
-    if (err) return toast.error(err)
+    if (err) return toast.error(err.message)
     if (selected.length === 0 && !bringsNothing) return toast.error("Escolha pelo menos um item para levar")
 
     setSubmitting(true)
@@ -220,8 +245,13 @@ function CultoDaVirada() {
       if (!res.ok) {
         if (res.status === 409) {
           // Alguém pegou a última vaga: atualiza a lista e volta para a escolha
-          await loadSummary().catch(() => {})
-          setStep(2)
+          // e desmarca o que esgotou ou saiu da lista
+          const fresh = await loadSummary().catch(() => null)
+          if (fresh) {
+            const free = new Set(fresh.items.filter((i) => i.slots === null || i.taken < i.slots).map((i) => i.id))
+            setSelected((s) => s.filter((id) => free.has(id) || original?.ids.has(id)))
+          }
+          showStep(2)
         }
         throw new Error(data.error || "Erro ao enviar inscrição")
       }
@@ -239,9 +269,13 @@ function CultoDaVirada() {
       <div className="container mx-auto max-w-xl px-4 py-16 text-center">
         <AlertCircle className="mx-auto mb-4 h-12 w-12 text-destructive" />
         <p className="mb-6 text-muted-foreground">{loadError}</p>
-        {editToken && (
+        {editToken ? (
           <Button variant="outline" asChild>
             <Link href="/culto-da-virada">Ir para a inscrição</Link>
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={() => window.location.reload()}>
+            Tentar de novo
           </Button>
         )}
       </div>
@@ -263,7 +297,7 @@ function CultoDaVirada() {
       <div className="container mx-auto max-w-xl space-y-6 px-4 py-10">
         {header}
         <Card>
-          <CardContent className="pt-6 text-center text-muted-foreground">
+          <CardContent className="text-center text-muted-foreground">
             As inscrições estão encerradas. Se você já se inscreveu, use o link que recebeu ao concluir a inscrição.
           </CardContent>
         </Card>
@@ -271,13 +305,15 @@ function CultoDaVirada() {
     )
   }
 
-  const selectedItems = summary.items.filter((i) => selected.includes(i.id))
+  const selectedItems = items.filter((i) => selected.includes(i.id))
   const progressTaken = summary.totals.taken - (original ? [...original.ids].filter((id) => summary.items.some((i) => i.id === id && i.slots !== null)).length : 0) + selectedItems.filter((i) => i.slots !== null).length
 
   return (
     <div className="container mx-auto max-w-2xl space-y-6 px-4 py-6 md:py-10">
       {header}
-      <StepIndicator step={step} steps={STEPS} />
+      <div ref={stepsRef} className="scroll-mt-[calc(4.5rem+env(safe-area-inset-top))] lg:scroll-mt-6">
+        <StepIndicator step={step} steps={STEPS} />
+      </div>
 
       {/* Honeypot: escondido de pessoas, preenchido por robôs */}
       <input
@@ -293,7 +329,18 @@ function CultoDaVirada() {
 
       {step === 0 && (
         <Card>
-          <CardContent className="space-y-4 pt-6 text-[15px] leading-relaxed">
+          <CardContent className="space-y-4 text-[15px] leading-relaxed">
+            {savedToken && !editToken && (
+              <div className="rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm">
+                Você já fez uma inscrição neste aparelho.{" "}
+                <Link
+                  href={`/culto-da-virada/inscricao/${savedToken}`}
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Ver ou alterar minha inscrição
+                </Link>
+              </div>
+            )}
             <p className="text-center italic text-muted-foreground">“Até aqui nos ajudou o Senhor.” 1 Samuel 7:12</p>
             <p>Queridas famílias,</p>
             <p>
@@ -304,7 +351,7 @@ function CultoDaVirada() {
               Não há valor de inscrição: cada família leva algo para a mesa. Para organizar esse momento com carinho e
               excelência, pedimos que confirmem a presença e escolham o que vão levar.
             </p>
-            <div className="rounded-lg border bg-muted/40 p-4">
+            <div className="rounded-xl border bg-muted/40 p-4">
               <p className="font-medium">Como funciona:</p>
               <ul className="mt-2 list-disc space-y-1 pl-5 text-sm">
                 <li>cada família escolhe pelo menos um prato da lista (salgado ou sobremesa);</li>
@@ -315,21 +362,9 @@ function CultoDaVirada() {
             <p>Pedimos apenas um preenchimento por família, contando também seus convidados.</p>
             <p className="font-medium">Que possamos começar 2027 juntos, celebrando a fidelidade do nosso Deus!</p>
 
-            {savedToken && !editToken && (
-              <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-                Você já fez uma inscrição neste aparelho.{" "}
-                <Link
-                  href={`/culto-da-virada/inscricao/${savedToken}`}
-                  className="font-medium text-primary underline underline-offset-4"
-                >
-                  Ver ou alterar minha inscrição
-                </Link>
-              </div>
-            )}
-
             <div className="flex justify-end pt-2">
               <Button size="lg" onClick={() => goTo(1)}>
-                Continuar <ArrowRight className="ml-2 h-4 w-4" />
+                Continuar <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </CardContent>
@@ -344,53 +379,62 @@ function CultoDaVirada() {
             </CardTitle>
             {editToken && <CardDescription>Você está alterando uma inscrição já feita.</CardDescription>}
           </CardHeader>
-          <CardContent className="space-y-5">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="name">Seu nome ou da família</Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Ex.: Família Silva"
-                  autoComplete="name"
-                  maxLength={80}
-                />
-                <p className="text-xs text-muted-foreground">Aparece na lista de quem vai levar cada item.</p>
+          <CardContent>
+            <form
+              noValidate
+              className="space-y-5"
+              onSubmit={(e) => {
+                e.preventDefault()
+                goTo(2)
+              }}
+            >
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label htmlFor="name">Seu nome ou da família</Label>
+                  <Input
+                    id="name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Ex.: Família Silva"
+                    autoComplete="name"
+                    maxLength={80}
+                  />
+                  <p className="text-xs text-muted-foreground">Aparece na lista de quem vai levar cada item.</p>
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="phone">Telefone (WhatsApp)</Label>
+                  <Input
+                    id="phone"
+                    type="tel"
+                    inputMode="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(maskPhone(e.target.value))}
+                    placeholder="(83) 99999-9999"
+                    autoComplete="tel"
+                  />
+                  <p className="text-xs text-muted-foreground">Só a organização vê.</p>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="phone">Telefone (WhatsApp)</Label>
-                <Input
-                  id="phone"
-                  type="tel"
-                  inputMode="tel"
-                  value={phone}
-                  onChange={(e) => setPhone(maskPhone(e.target.value))}
-                  placeholder="(83) 99999-9999"
-                  autoComplete="tel"
-                />
-                <p className="text-xs text-muted-foreground">Só a organização vê.</p>
-              </div>
-            </div>
 
-            <div className="space-y-3">
-              <p className="text-sm font-medium">Quantos vão participar, contando você e seus convidados?</p>
-              <div className="grid gap-4 sm:grid-cols-3">
-                <CounterInput id="adults" label="Adultos" value={adults} onChange={setAdults} max={maxPerGroup} />
-                <CounterInput id="teens" label="Adolescentes" hint="12 a 17 anos" value={teens} onChange={setTeens} max={maxPerGroup} />
-                <CounterInput id="children" label="Crianças" hint="0 a 11 anos" value={children} onChange={setChildren} max={maxPerGroup} />
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Quantos vão participar, contando você e seus convidados?</p>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <CounterInput id="adults" label="Adultos" value={adults} onChange={setAdults} max={maxPerGroup} />
+                  <CounterInput id="teens" label="Adolescentes" hint="12 a 17 anos" value={teens} onChange={setTeens} max={maxPerGroup} />
+                  <CounterInput id="children" label="Crianças" hint="0 a 11 anos" value={children} onChange={setChildren} max={maxPerGroup} />
+                </div>
+                <p className="text-sm text-muted-foreground">Total: {peopleLabel(people)}</p>
               </div>
-              <p className="text-sm text-muted-foreground">Total: {peopleLabel(people)}</p>
-            </div>
 
-            <div className="flex justify-between gap-3 pt-2">
-              <Button variant="outline" onClick={() => (editToken ? router.push(`/culto-da-virada/inscricao/${editToken}`) : goTo(0))}>
-                <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
-              </Button>
-              <Button onClick={() => goTo(2)}>
-                Continuar <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
-            </div>
+              <div className="flex justify-between gap-3 pt-2">
+                <Button type="button" variant="outline" onClick={() => (editToken ? router.push(`/culto-da-virada/inscricao/${editToken}`) : goTo(0))}>
+                  <ArrowLeft className="h-4 w-4" /> Voltar
+                </Button>
+                <Button type="submit">
+                  Continuar <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </form>
           </CardContent>
         </Card>
       )}
@@ -408,12 +452,12 @@ function CultoDaVirada() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <div className="flex justify-between text-sm">
+              <div className="flex justify-between gap-3 text-sm">
                 <span>
-                  {progressTaken} de {summary.totals.slots} escolhas feitas
+                  {progressTaken} de {summary.totals.slots} escolhas
                 </span>
                 <span className="text-muted-foreground">
-                  {Math.max(0, summary.totals.slots - progressTaken)} vagas restantes
+                  {Math.max(0, summary.totals.slots - progressTaken)} vagas livres
                 </span>
               </div>
               <ProgressBar value={progressTaken} max={summary.totals.slots} />
@@ -421,22 +465,21 @@ function CultoDaVirada() {
           </Card>
 
           <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] z-10 -mx-4 space-y-2 bg-background/95 px-4 py-2 backdrop-blur supports-[backdrop-filter]:bg-background/80 lg:top-0">
-            <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="tablist">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="group" aria-label="Filtrar itens">
               {(
                 [
                   ["all", "Todos"],
                   ["available", "Disponíveis"],
-                  ["mine", `Minhas escolhas${selected.length ? ` (${selected.length})` : ""}`],
+                  ["mine", `Escolhidos${selected.length ? ` (${selected.length})` : ""}`],
                 ] as [Filter, string][]
               ).map(([key, label]) => (
                 <button
                   key={key}
                   type="button"
-                  role="tab"
-                  aria-selected={filter === key}
+                  aria-pressed={filter === key}
                   onClick={() => setFilter(key)}
                   className={cn(
-                    "rounded-md px-2 py-1.5 text-sm font-medium transition-colors",
+                    "whitespace-nowrap rounded-lg px-1 py-2 text-[13px] sm:text-sm font-medium transition-colors",
                     filter === key ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
                   )}
                 >
@@ -446,7 +489,7 @@ function CultoDaVirada() {
             </div>
             <div className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar item..." className="pl-9" />
+              <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar item" aria-label="Buscar item" className="pl-9" />
             </div>
           </div>
 
@@ -468,7 +511,6 @@ function CultoDaVirada() {
                   selected={selected.includes(item.id)}
                   selfName={name.trim()}
                   onToggle={() => toggle(item.id)}
-                  disabled={bringsNothing}
                 />
               ))}
             </section>
@@ -476,7 +518,7 @@ function CultoDaVirada() {
 
           <label
             htmlFor="brings-nothing"
-            className="flex cursor-pointer items-start gap-3 rounded-xl border border-dashed p-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
+            className="flex cursor-pointer items-start gap-3 rounded-card border border-dashed border-input bg-card p-4 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5"
           >
             <Checkbox
               id="brings-nothing"
@@ -487,7 +529,7 @@ function CultoDaVirada() {
                 if (on) setSelected([])
                 setBringsNothing(on)
               }}
-              className="mt-0.5"
+              className="mt-0.5 size-5 rounded-[6px]"
             />
             <span className="space-y-1">
               <span className="block font-medium">Desta vez não consigo levar nada</span>
@@ -498,18 +540,21 @@ function CultoDaVirada() {
             </span>
           </label>
 
-          <div className="sticky bottom-0 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+          <div className="sticky bottom-[var(--bottom-nav-h)] z-10 -mx-4 border-t bg-background/95 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/80">
             <div className="flex items-center justify-between gap-3">
               <Button variant="outline" onClick={() => goTo(1)}>
-                <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
+                <ArrowLeft className="h-4 w-4" /> Voltar
               </Button>
-              <span className="text-center text-sm text-muted-foreground">
+              <span className="min-w-0 text-center text-xs text-muted-foreground sm:text-sm">
                 {bringsNothing
                   ? "Sem item desta vez"
-                  : `${selected.length} ${selected.length === 1 ? "item escolhido" : "itens escolhidos"}`}
+                  : `${selected.length} ${selected.length === 1 ? "item" : "itens"}`}
+                {!bringsNothing && (
+                  <span className="hidden min-[360px]:inline">{selected.length === 1 ? " escolhido" : " escolhidos"}</span>
+                )}
               </span>
-              <Button onClick={() => goTo(3)} disabled={selected.length === 0 && !bringsNothing}>
-                Continuar <ArrowRight className="ml-2 h-4 w-4" />
+              <Button onClick={() => goTo(3)}>
+                Continuar <ArrowRight className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -542,26 +587,26 @@ function CultoDaVirada() {
             <div>
               <p className="mb-2 text-muted-foreground">Vou levar</p>
               {bringsNothing && (
-                <div className="flex gap-3 rounded-lg bg-primary/5 p-3">
+                <div className="flex gap-3 rounded-xl bg-primary/5 p-3">
                   <HandHeart className="h-5 w-5 shrink-0 text-primary" />
                   <p>Desta vez não consigo levar nada. Tudo bem: o importante é você estar com a gente!</p>
                 </div>
               )}
               <ul className="space-y-2">
                 {selectedItems.map((i) => (
-                  <li key={i.id} className="rounded-lg border bg-primary/5 px-3 py-2">
+                  <li key={i.id} className="rounded-xl border bg-primary/5 px-3 py-2">
                     <p className="font-medium">{i.name}</p>
                     {i.detail && <p className="text-xs text-muted-foreground">{i.detail}</p>}
                   </li>
                 ))}
               </ul>
             </div>
-            <div className="flex justify-between gap-3 pt-2">
+            <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-between">
               <Button variant="outline" onClick={() => goTo(2)} disabled={submitting}>
-                <ArrowLeft className="mr-2 h-4 w-4" /> Voltar
+                <ArrowLeft className="h-4 w-4" /> Voltar
               </Button>
-              <Button size="lg" onClick={submit} disabled={submitting}>
-                {submitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              <Button onClick={submit} disabled={submitting}>
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
                 {editToken ? "Salvar alterações" : "Confirmar inscrição"}
               </Button>
             </div>
